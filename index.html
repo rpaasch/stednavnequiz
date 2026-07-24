@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f6feb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Stednavne" />
+  <meta name="description" content="Gæt om et dansk stednavn er ægte eller opdigtet." />
+  <title>Stednavnequiz — ægte eller opdigtet?</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="app">
+    <!-- Hjem -->
+    <section class="screen" id="screen-home">
+      <header class="brand">
+        <div class="brand-mark" aria-hidden="true">📍</div>
+        <h1>Ægte eller opdigtet?</h1>
+        <p class="lede">Gæt om det danske stednavn findes i virkeligheden.</p>
+      </header>
+
+      <div class="field">
+        <label class="field-label">Sværhedsgrad</label>
+        <div class="segmented" id="difficulty" role="group" aria-label="Sværhedsgrad">
+          <button type="button" data-difficulty="easy">Let</button>
+          <button type="button" data-difficulty="medium">Mellem</button>
+          <button type="button" data-difficulty="hard">Svær</button>
+        </div>
+        <p class="hint" id="difficulty-hint"></p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="home-best">0/10</span><span class="stat-label">Bedste runde</span></div>
+        <div class="stat"><span class="stat-value" id="home-streak">0</span><span class="stat-label">Længste stime</span></div>
+      </div>
+
+      <div class="spacer"></div>
+
+      <button class="btn btn-primary btn-lg" id="start-btn">Start runde</button>
+      <button class="btn btn-text" id="about-btn">Om spillet</button>
+    </section>
+
+    <!-- Spil -->
+    <section class="screen" id="screen-quiz" hidden>
+      <header class="quiz-top">
+        <button class="icon-btn" id="quit-btn" aria-label="Afslut">✕</button>
+        <div class="progress" id="progress">Spørgsmål 1/10</div>
+        <div class="streak" id="streak" aria-label="Stime">🔥 0</div>
+      </header>
+
+      <div class="card-wrap">
+        <div class="name-card" id="name-card"></div>
+      </div>
+
+      <div class="answer-area" id="answer-area">
+        <div class="answers" id="answers">
+          <button class="btn btn-fake" data-answer="fake"><span class="a-emoji">✨</span>Opdigtet</button>
+          <button class="btn btn-real" data-answer="real"><span class="a-emoji">✓</span>Ægte</button>
+        </div>
+
+        <div class="feedback" id="feedback" hidden>
+          <div class="verdict" id="verdict"></div>
+          <p class="reveal" id="reveal"></p>
+          <button class="btn btn-primary" id="next-btn">Næste</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Resultat -->
+    <section class="screen" id="screen-result" hidden>
+      <div class="spacer"></div>
+      <h2 class="result-headline" id="result-headline"></h2>
+      <p class="result-score" id="result-score"></p>
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="result-streak">0</span><span class="stat-label">Længste stime</span></div>
+        <div class="stat"><span class="stat-value" id="result-difficulty">–</span><span class="stat-label">Sværhedsgrad</span></div>
+      </div>
+      <p class="record" id="record-badge" hidden>🏆 Ny rekord!</p>
+      <div class="spacer"></div>
+      <button class="btn btn-primary btn-lg" id="again-btn">Spil igen</button>
+      <button class="btn btn-text" id="home-btn">Tilbage til start</button>
+    </section>
+
+    <!-- Om -->
+    <section class="screen screen-about" id="screen-about" hidden>
+      <header class="quiz-top">
+        <button class="icon-btn" id="about-back" aria-label="Tilbage">✕</button>
+        <div class="progress">Om spillet</div>
+        <div style="width:2.5rem"></div>
+      </header>
+      <div class="prose">
+        <h3>Sådan spiller du</h3>
+        <p>Du får ét dansk stednavn ad gangen. Gæt om det er et <strong>ægte</strong> sted eller <strong>opdigtet</strong> af appen. På svær kommer de obskure gård- og marknavne i spil.</p>
+        <h3>Sværhedsgrader</h3>
+        <ul>
+          <li><strong>Let</strong> — autoriserede navne (de velkendte)</li>
+          <li><strong>Mellem</strong> — autoriserede + officielle</li>
+          <li><strong>Svær</strong> — officielle + uofficielle</li>
+        </ul>
+        <h3>De opdigtede navne</h3>
+        <p>Dannes af en n-gram/Markov-model kombineret med sammensmeltning af ægte navnes bygningsled (-rup, -lev, -toft, -bjerg, -mose, -gård …).</p>
+        <h3>Data</h3>
+        <p class="credit" id="credit"></p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

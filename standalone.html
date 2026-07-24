@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f6feb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Stednavne" />
+  <meta name="description" content="Gæt om et dansk stednavn er ægte eller opdigtet." />
+  <title>Stednavnequiz — ægte eller opdigtet?</title>
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <style>
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --text: #16181d;
+  --muted: #6b7280;
+  --border: #e2e5ea;
+  --accent: #1f6feb;
+  --accent-ink: #ffffff;
+  --real: #1f9d55;
+  --fake: #e8730c;
+  --danger: #d43d3d;
+  --radius: 18px;
+  --shadow: 0 6px 20px rgba(20, 25, 40, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1116;
+    --surface: #171b22;
+    --surface-2: #1f242d;
+    --text: #eaecef;
+    --muted: #9aa4b2;
+    --border: #2a2f3a;
+    --accent: #4d8dff;
+    --real: #2ecc71;
+    --fake: #f59042;
+    --shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
+  }
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+/* hidden-attributten skal vinde over .screen{display:flex} og andre display-regler */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overscroll-behavior: none;
+}
+
+#app {
+  max-width: 30rem;
+  margin: 0 auto;
+  min-height: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.spacer { flex: 1; }
+
+/* Brand / home */
+.brand { text-align: center; margin-top: 1rem; }
+.brand-mark { font-size: 3rem; line-height: 1; }
+.brand h1 { font-size: 1.9rem; margin: 0.5rem 0 0.25rem; letter-spacing: -0.02em; }
+.lede { color: var(--muted); margin: 0; }
+
+.field-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.25rem;
+  background: var(--surface-2);
+  padding: 0.25rem;
+  border-radius: 12px;
+}
+.segmented button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.6rem 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.hint { color: var(--muted); font-size: 0.85rem; margin: 0.5rem 0 0; min-height: 1.2em; }
+
+.stats { display: flex; gap: 1rem; }
+.stat {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem;
+  text-align: center;
+}
+.stat-value { display: block; font-size: 1.5rem; font-weight: 800; }
+.stat-label { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 0.15rem; }
+
+/* Buttons */
+.btn {
+  border: 0;
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--surface-2);
+  font-family: inherit;
+}
+.btn:active { transform: scale(0.98); }
+.btn-lg { padding: 1.05rem; font-size: 1.15rem; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-text { background: transparent; color: var(--muted); font-weight: 600; }
+
+/* Quiz */
+.quiz-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.icon-btn {
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.progress { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.streak { font-size: 0.95rem; font-weight: 700; }
+
+.card-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
+.name-card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  padding: 3rem 1.25rem;
+  text-align: center;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 9vw, 2.9rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  word-break: break-word;
+}
+
+.answer-area { min-height: 8.5rem; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+.answers .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1.15rem 0.5rem;
+  color: #fff;
+}
+.a-emoji { font-size: 1.3rem; }
+.btn-real { background: var(--real); }
+.btn-fake { background: var(--fake); }
+
+.feedback {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  text-align: center;
+}
+.verdict { font-size: 1.3rem; font-weight: 800; }
+.verdict.correct { color: var(--real); }
+.verdict.wrong { color: var(--danger); }
+.reveal { margin: 0; color: var(--muted); white-space: pre-line; font-size: 0.98rem; }
+
+/* Result */
+.result-headline { text-align: center; font-size: 2rem; margin: 0; }
+.result-score { text-align: center; color: var(--muted); font-size: 1.2rem; margin: 0; }
+.record { text-align: center; color: var(--fake); font-weight: 800; font-size: 1.1rem; margin: 0; }
+
+/* About */
+.prose { line-height: 1.55; }
+.prose h3 { margin: 1.25rem 0 0.4rem; font-size: 1.05rem; }
+.prose p, .prose ul { margin: 0.3rem 0; color: var(--text); }
+.prose ul { padding-left: 1.1rem; }
+.prose .credit { color: var(--muted); font-size: 0.9rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .screen { animation: fade 0.2s ease; }
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+</style>
+</head>
+<body>
+  <main id="app">
+    <!-- Hjem -->
+    <section class="screen" id="screen-home">
+      <header class="brand">
+        <div class="brand-mark" aria-hidden="true">📍</div>
+        <h1>Ægte eller opdigtet?</h1>
+        <p class="lede">Gæt om det danske stednavn findes i virkeligheden.</p>
+      </header>
+
+      <div class="field">
+        <label class="field-label">Sværhedsgrad</label>
+        <div class="segmented" id="difficulty" role="group" aria-label="Sværhedsgrad">
+          <button type="button" data-difficulty="easy">Let</button>
+          <button type="button" data-difficulty="medium">Mellem</button>
+          <button type="button" data-difficulty="hard">Svær</button>
+        </div>
+        <p class="hint" id="difficulty-hint"></p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="home-best">0/10</span><span class="stat-label">Bedste runde</span></div>
+        <div class="stat"><span class="stat-value" id="home-streak">0</span><span class="stat-label">Længste stime</span></div>
+      </div>
+
+      <div class="spacer"></div>
+
+      <button class="btn btn-primary btn-lg" id="start-btn">Start runde</button>
+      <button class="btn btn-text" id="about-btn">Om spillet</button>
+    </section>
+
+    <!-- Spil -->
+    <section class="screen" id="screen-quiz" hidden>
+      <header class="quiz-top">
+        <button class="icon-btn" id="quit-btn" aria-label="Afslut">✕</button>
+        <div class="progress" id="progress">Spørgsmål 1/10</div>
+        <div class="streak" id="streak" aria-label="Stime">🔥 0</div>
+      </header>
+
+      <div class="card-wrap">
+        <div class="name-card" id="name-card"></div>
+      </div>
+
+      <div class="answer-area" id="answer-area">
+        <div class="answers" id="answers">
+          <button class="btn btn-fake" data-answer="fake"><span class="a-emoji">✨</span>Opdigtet</button>
+          <button class="btn btn-real" data-answer="real"><span class="a-emoji">✓</span>Ægte</button>
+        </div>
+
+        <div class="feedback" id="feedback" hidden>
+          <div class="verdict" id="verdict"></div>
+          <p class="reveal" id="reveal"></p>
+          <button class="btn btn-primary" id="next-btn">Næste</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Resultat -->
+    <section class="screen" id="screen-result" hidden>
+      <div class="spacer"></div>
+      <h2 class="result-headline" id="result-headline"></h2>
+      <p class="result-score" id="result-score"></p>
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="result-streak">0</span><span class="stat-label">Længste stime</span></div>
+        <div class="stat"><span class="stat-value" id="result-difficulty">–</span><span class="stat-label">Sværhedsgrad</span></div>
+      </div>
+      <p class="record" id="record-badge" hidden>🏆 Ny rekord!</p>
+      <div class="spacer"></div>
+      <button class="btn btn-primary btn-lg" id="again-btn">Spil igen</button>
+      <button class="btn btn-text" id="home-btn">Tilbage til start</button>
+    </section>
+
+    <!-- Om -->
+    <section class="screen screen-about" id="screen-about" hidden>
+      <header class="quiz-top">
+        <button class="icon-btn" id="about-back" aria-label="Tilbage">✕</button>
+        <div class="progress">Om spillet</div>
+        <div style="width:2.5rem"></div>
+      </header>
+      <div class="prose">
+        <h3>Sådan spiller du</h3>
+        <p>Du får ét dansk stednavn ad gangen. Gæt om det er et <strong>ægte</strong> sted eller <strong>opdigtet</strong> af appen. På svær kommer de obskure gård- og marknavne i spil.</p>
+        <h3>Sværhedsgrader</h3>
+        <ul>
+          <li><strong>Let</strong> — autoriserede navne (de velkendte)</li>
+          <li><strong>Mellem</strong> — autoriserede + officielle</li>
+          <li><strong>Svær</strong> — officielle + uofficielle</li>
+        </ul>
+        <h3>De opdigtede navne</h3>
+        <p>Dannes af en n-gram/Markov-model kombineret med sammensmeltning af ægte navnes bygningsled (-rup, -lev, -toft, -bjerg, -mose, -gård …).</p>
+        <h3>Data</h3>
+        <p class="credit" id="credit"></p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+window.STEDNAVNE_DATA = {"attribution": "Frie geografiske data — Klimadatastyrelsen (DAWA / Danske Stednavne). Kreditering påkrævet, ellers fri brug.", "note": "Håndkurateret startdatasæt så appen kan spilles og testes uden netværk. Alle navne er ægte danske steder. status-værdierne er tilnærmede for seed'et; den autoritative fulde liste hentes med Tools/fetch_data.py.", "places": [{"name": "København", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Aarhus", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Odense", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Aalborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Esbjerg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Randers", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Kolding", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Horsens", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Vejle", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Roskilde", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Herning", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Helsingør", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Silkeborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Næstved", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Fredericia", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Viborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Køge", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Holstebro", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Slagelse", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Hillerød", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Sønderborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Svendborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Holbæk", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Hjørring", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Frederikshavn", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Ringsted", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Haderslev", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Skive", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Kalundborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Rønne", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Nyborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Frederikssund", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Middelfart", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Skanderborg", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Thisted", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Aabenraa", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Varde", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Ribe", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret", "note": "Danmarks ældste by"}, {"name": "Skagen", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Ringkøbing", "type": "Bebyggelse", "subtype": "by", "status": "suAutoriseret"}, {"name": "Hobro", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Vordingborg", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Assens", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Faaborg", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Ebeltoft", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Grindsted", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Tønder", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Lemvig", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Maribo", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Bogense", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Rudkøbing", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Marstal", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Ærøskøbing", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Store Heddinge", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Præstø", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Stege", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Nexø", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Allinge", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Sakskøbing", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Løgstør", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Brønderslev", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Fjerritslev", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Mariager", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Bjerringbro", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Hammel", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Ikast", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Skjern", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Jelling", "type": "Bebyggelse", "subtype": "by", "status": "officielt", "note": "Kongernes Jelling, UNESCO-verdensarv"}, {"name": "Christiansfeld", "type": "Bebyggelse", "subtype": "by", "status": "officielt", "note": "UNESCO-verdensarv"}, {"name": "Vojens", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Toftlund", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Bramming", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Vissenbjerg", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Glamsbjerg", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Otterup", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Munkebo", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Ørbæk", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Ringe", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Kværndrup", "type": "Bebyggelse", "subtype": "landsby", "status": "officielt"}, {"name": "Ballerup", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Glostrup", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Herlev", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Kastrup", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Taastrup", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Rødby", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Asnæs", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Blåvand", "type": "Bebyggelse", "subtype": "by", "status": "officielt"}, {"name": "Sønderho", "type": "Bebyggelse", "subtype": "landsby", "status": "officielt"}, {"name": "Nordby", "type": "Bebyggelse", "subtype": "landsby", "status": "officielt"}, {"name": "Mols", "type": "Landskab", "subtype": "landskab", "status": "officielt"}, {"name": "Møn", "type": "Ø", "subtype": "ø", "status": "suAutoriseret"}, {"name": "Bornholm", "type": "Ø", "subtype": "ø", "status": "suAutoriseret"}, {"name": "Samsø", "type": "Ø", "subtype": "ø", "status": "suAutoriseret"}, {"name": "Læsø", "type": "Ø", "subtype": "ø", "status": "suAutoriseret"}, {"name": "Anholt", "type": "Ø", "subtype": "ø", "status": "officielt"}, {"name": "Saltholm", "type": "Ø", "subtype": "ø", "status": "officielt"}, {"name": "Fanø", "type": "Ø", "subtype": "ø", "status": "suAutoriseret"}, {"name": "Endelave", "type": "Ø", "subtype": "ø", "status": "officielt"}, {"name": "Østergård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt", "note": "findes 722 forskellige steder i Danmark"}, {"name": "Vestergård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Nørregård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Søndergård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Bakkegård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Møllegård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Damgård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Højgård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Nygård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Skovgård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Lundgård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Kærgård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Enggård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}, {"name": "Toftgård", "type": "Bebyggelse", "subtype": "gård", "status": "uofficielt"}]};
+// Ren spil- og datalogik uden DOM. Bruges af både browseren (app.js) og
+// Node-testene (test/quiz.test.mjs). Ingen netværks- eller UI-viden her.
+
+const DIFFICULTY_STATUSES = {
+  easy: ["suAutoriseret"],
+  medium: ["suAutoriseret", "officielt"],
+  hard: ["officielt", "uofficielt"],
+};
+
+const DIFFICULTY_LABELS = { easy: "Let", medium: "Mellem", hard: "Svær" };
+
+const VALID_STATUS = new Set(["suAutoriseret", "officielt", "uofficielt"]);
+const START = "^";
+const END = "$";
+const VOWELS = /[aeiouyæøå]/i;
+
+/** Deterministisk RNG (mulberry32) — bruges i tests, så output er reproducerbart. */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick(arr, rng) {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+/** Gør én rå datapost robust: navn påkrævet, resten får rimelige standarder. */
+function normalizePlace(raw) {
+  if (!raw || typeof raw.name !== "string" || !raw.name.trim()) return null;
+  const status = VALID_STATUS.has(raw.status) ? raw.status : "officielt";
+  return {
+    name: raw.name.trim(),
+    type: typeof raw.type === "string" && raw.type ? raw.type : "Ukendt",
+    subtype: typeof raw.subtype === "string" ? raw.subtype : "",
+    status,
+    note: typeof raw.note === "string" ? raw.note : null,
+  };
+}
+
+/** Indlæser ægte stednavne og opdeler dem efter sværhedsgrad. */
+class PlaceStore {
+  constructor(places, attribution = "") {
+    this.places = places;
+    this.attribution = attribution;
+    this._byDifficulty = {};
+    for (const [difficulty, statuses] of Object.entries(DIFFICULTY_STATUSES)) {
+      const allowed = new Set(statuses);
+      this._byDifficulty[difficulty] = places.filter((p) => allowed.has(p.status));
+    }
+  }
+
+  static fromJSON(obj) {
+    const places = (obj?.places ?? []).map(normalizePlace).filter(Boolean);
+    if (places.length === 0) throw new Error("datasættet er tomt");
+    return new PlaceStore(places, obj.attribution ?? "");
+  }
+
+  placesFor(difficulty) {
+    return this._byDifficulty[difficulty] ?? [];
+  }
+
+  get realNames() {
+    return this.places.map((p) => p.name);
+  }
+}
+
+/**
+ * Genererer overbevisende *falske* danske stednavne.
+ *
+ * To strategier, som `mixed` veksler mellem:
+ *  - markov: karakter-n-gram trænet på ægte navne, sampler et nyt navn tegn for tegn.
+ *  - blend:  forled fra ét ægte navn + efterled fra et andet (fx "Randers"+"Silkeborg" → "Ranborg").
+ *
+ * Et kollisionsfilter sikrer at et genereret navn ALDRIG er et ægte navn.
+ */
+class FakeNameGenerator {
+  constructor(realNames, order = 3) {
+    this.order = Math.max(1, order);
+    this.realLookup = new Set(realNames.map((n) => n.toLowerCase()));
+    // Blend bruger kun ét-ords-navne, så sammensmeltninger ikke bliver rodede.
+    this.blendSources = realNames.filter((n) => !n.includes(" ") && n.length >= 4);
+
+    this.model = new Map();
+    const pad = START.repeat(this.order);
+    for (const name of realNames) {
+      const padded = pad + name + END;
+      for (let i = this.order; i < padded.length; i++) {
+        const ctx = padded.slice(i - this.order, i);
+        let bucket = this.model.get(ctx);
+        if (!bucket) {
+          bucket = [];
+          this.model.set(ctx, bucket);
+        }
+        bucket.push(padded[i]);
+      }
+    }
+  }
+
+  generate(rng = Math.random, strategy = "mixed") {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const chosen = strategy === "mixed" ? (rng() < 0.5 ? "markov" : "blend") : strategy;
+      const candidate = chosen === "blend" ? this._blend(rng) : this._markov(rng);
+      if (candidate && this._isPlausible(candidate)) return this._normalize(candidate);
+    }
+    return this._normalize(this._guaranteedBlend(rng));
+  }
+
+  _markov(rng) {
+    let ctx = START.repeat(this.order);
+    let out = "";
+    for (let i = 0; i < 24; i++) {
+      const choices = this.model.get(ctx);
+      if (!choices || choices.length === 0) break;
+      const next = pick(choices, rng);
+      if (next === END) break;
+      out += next;
+      ctx = (ctx + next).slice(-this.order);
+    }
+    return out || null;
+  }
+
+  _blend(rng) {
+    if (this.blendSources.length < 2) return null;
+    const a = pick(this.blendSources, rng);
+    const b = pick(this.blendSources, rng);
+    if (a === b) return null;
+    const cutA = Math.max(2, Math.floor(a.length / 2));
+    const cutB = Math.min(b.length - 1, Math.max(1, Math.floor(b.length / 2)));
+    return a.slice(0, cutA) + b.slice(cutB);
+  }
+
+  _guaranteedBlend(rng) {
+    for (let i = 0; i < 20; i++) {
+      const candidate = this._blend(rng);
+      if (candidate && this._isPlausible(candidate)) return candidate;
+    }
+    const stems = this.blendSources.length ? this.blendSources : ["Nør", "Sønder", "Bjerg"];
+    const leds = ["rup", "lev", "toft", "bjerg", "mose", "gård", "holm", "næs", "kær", "mark", "by"];
+    const stem = pick(stems, rng);
+    const head = stem.slice(0, Math.max(2, Math.floor(stem.length / 2)));
+    const simple = head + pick(leds, rng);
+    // Sidste værn: aldrig aflevér noget der faktisk er et ægte navn.
+    return this.realLookup.has(simple.toLowerCase()) ? "Ny" + simple : simple;
+  }
+
+  _isPlausible(candidate) {
+    if (candidate.length < 3 || candidate.length > 20) return false;
+    if (!VOWELS.test(candidate)) return false;
+    return !this.realLookup.has(candidate.toLowerCase());
+  }
+
+  _normalize(candidate) {
+    return candidate.charAt(0).toUpperCase() + candidate.slice(1);
+  }
+}
+
+function realReveal(place) {
+  const parts = ["Ægte sted"];
+  if (place.subtype) parts.push(place.subtype);
+  else if (place.type !== "Ukendt") parts.push(place.type.toLowerCase());
+  let text = parts.join(" · ");
+  const statusText = {
+    suAutoriseret: " · autoriseret af Stednavneudvalget",
+    officielt: " · officielt navn",
+    uofficielt: " · uofficielt navn",
+  };
+  text += statusText[place.status] ?? "";
+  if (place.note) text += "\n" + place.note;
+  return text;
+}
+
+/** Er spillerens svar korrekt? `answeredReal` = spilleren gættede "ægte". */
+function isCorrect(question, answeredReal) {
+  return answeredReal === question.isReal;
+}
+
+/** Løbende pointtal for en runde. */
+class ScoreState {
+  constructor() {
+    this.score = 0;
+    this.streak = 0;
+    this.longestStreak = 0;
+    this.answered = 0;
+  }
+
+  record(correct) {
+    this.answered += 1;
+    if (correct) {
+      this.score += 1;
+      this.streak += 1;
+      this.longestStreak = Math.max(this.longestStreak, this.streak);
+    } else {
+      this.streak = 0;
+    }
+  }
+}
+
+/** Bygger spørgsmål ud fra en PlaceStore og en FakeNameGenerator. */
+class QuizEngine {
+  constructor(store, difficulty) {
+    this.difficulty = difficulty;
+    this.pool = store.placesFor(difficulty);
+    this.generator = new FakeNameGenerator(store.realNames);
+  }
+
+  get hasRealPlaces() {
+    return this.pool.length > 0;
+  }
+
+  /** Lav næste spørgsmål — ~50/50 ægte/opdigtet. */
+  makeQuestion(rng = Math.random) {
+    const wantReal = this.pool.length > 0 ? rng() < 0.5 : false;
+    if (wantReal) {
+      const place = pick(this.pool, rng);
+      return { displayName: place.name, isReal: true, place, reveal: realReveal(place) };
+    }
+    const fake = this.generator.generate(rng);
+    return {
+      displayName: fake,
+      isReal: false,
+      place: null,
+      reveal: "Opdigtet — sammensat af generatoren ud fra ægte danske stednavne.",
+    };
+  }
+}
+
+// UI-lag: binder DOM til den rene spil-logik i quiz.js.
+
+const ROUND_LENGTH = 10;
+const STORE_KEYS = { best: "sq_bestScore", streak: "sq_longestStreak", difficulty: "sq_difficulty" };
+const DIFFICULTY_HINTS = {
+  easy: "Kendte byer og autoriserede navne.",
+  medium: "Byer og officielle navne blandet.",
+  hard: "Også obskure gård- og marknavne.",
+};
+
+const $ = (id) => document.getElementById(id);
+const screens = {
+  home: $("screen-home"),
+  quiz: $("screen-quiz"),
+  result: $("screen-result"),
+  about: $("screen-about"),
+};
+
+const state = {
+  store: null,
+  engine: null,
+  score: new ScoreState(),
+  current: null,
+  answered: false,
+  difficulty: localStorage.getItem(STORE_KEYS.difficulty) || "medium",
+};
+
+function showScreen(name) {
+  for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
+}
+
+function getInt(key) {
+  return parseInt(localStorage.getItem(key) || "0", 10) || 0;
+}
+
+// ---- Hjem ----
+
+function renderHome() {
+  $("home-best").textContent = `${getInt(STORE_KEYS.best)}/${ROUND_LENGTH}`;
+  $("home-streak").textContent = `${getInt(STORE_KEYS.streak)}`;
+  for (const btn of document.querySelectorAll("#difficulty button")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.difficulty === state.difficulty));
+  }
+  $("difficulty-hint").textContent = DIFFICULTY_HINTS[state.difficulty];
+}
+
+function selectDifficulty(value) {
+  state.difficulty = value;
+  localStorage.setItem(STORE_KEYS.difficulty, value);
+  renderHome();
+}
+
+// ---- Spil ----
+
+function startRound() {
+  state.engine = new QuizEngine(state.store, state.difficulty);
+  state.score = new ScoreState();
+  nextQuestion();
+  showScreen("quiz");
+}
+
+function nextQuestion() {
+  state.current = state.engine.makeQuestion();
+  state.answered = false;
+  $("name-card").textContent = state.current.displayName;
+  $("progress").textContent = `Spørgsmål ${Math.min(state.score.answered + 1, ROUND_LENGTH)}/${ROUND_LENGTH}`;
+  $("streak").textContent = `🔥 ${state.score.streak}`;
+  $("feedback").hidden = true;
+  $("answers").hidden = false;
+}
+
+function answer(answeredReal) {
+  if (state.answered) return;
+  state.answered = true;
+  const correct = isCorrect(state.current, answeredReal);
+  state.score.record(correct);
+
+  const verdict = $("verdict");
+  verdict.textContent = correct ? "Rigtigt!" : "Forkert";
+  verdict.className = `verdict ${correct ? "correct" : "wrong"}`;
+  $("reveal").textContent = state.current.reveal;
+  $("next-btn").textContent = state.score.answered >= ROUND_LENGTH ? "Se resultat" : "Næste";
+  $("streak").textContent = `🔥 ${state.score.streak}`;
+  $("answers").hidden = true;
+  $("feedback").hidden = false;
+}
+
+function advance() {
+  if (state.score.answered >= ROUND_LENGTH) finishRound();
+  else nextQuestion();
+}
+
+// ---- Resultat ----
+
+function finishRound() {
+  const { score, longestStreak } = state.score;
+  const prevBest = getInt(STORE_KEYS.best);
+  localStorage.setItem(STORE_KEYS.best, String(Math.max(prevBest, score)));
+  localStorage.setItem(STORE_KEYS.streak, String(Math.max(getInt(STORE_KEYS.streak), longestStreak)));
+
+  const headlines = [
+    [ROUND_LENGTH, "Perfekt!"],
+    [Math.ceil(ROUND_LENGTH * 0.75), "Flot klaret!"],
+    [Math.ceil(ROUND_LENGTH * 0.5), "Godt gået"],
+    [0, "Øvelse gør mester"],
+  ];
+  $("result-headline").textContent = headlines.find(([t]) => score >= t)[1];
+  $("result-score").textContent = `${score} / ${ROUND_LENGTH} rigtige`;
+  $("result-streak").textContent = `${longestStreak}`;
+  $("result-difficulty").textContent = DIFFICULTY_LABELS[state.difficulty];
+  $("record-badge").hidden = !(score > prevBest && score > 0);
+
+  showScreen("result");
+}
+
+// ---- Om ----
+
+function renderAbout() {
+  $("credit").textContent =
+    state.store.attribution ||
+    "Frie geografiske data — Klimadatastyrelsen (DAWA / Danske Stednavne).";
+}
+
+// ---- Opstart ----
+
+async function loadStore() {
+  // Standalone-udgaven (build_standalone.py) indlejrer data her — så springes fetch over.
+  if (globalThis.STEDNAVNE_DATA) return PlaceStore.fromJSON(globalThis.STEDNAVNE_DATA);
+  for (const file of ["data/places_full.json", "data/places_seed.json"]) {
+    try {
+      const res = await fetch(file, { cache: "no-cache" });
+      if (res.ok) return PlaceStore.fromJSON(await res.json());
+    } catch {
+      /* prøv næste */
+    }
+  }
+  throw new Error("kunne ikke indlæse stednavne");
+}
+
+function wireEvents() {
+  document.querySelectorAll("#difficulty button").forEach((btn) =>
+    btn.addEventListener("click", () => selectDifficulty(btn.dataset.difficulty))
+  );
+  $("start-btn").addEventListener("click", startRound);
+  $("about-btn").addEventListener("click", () => {
+    renderAbout();
+    showScreen("about");
+  });
+  $("about-back").addEventListener("click", () => showScreen("home"));
+  $("quit-btn").addEventListener("click", () => {
+    renderHome();
+    showScreen("home");
+  });
+  document.querySelectorAll("#answers .btn").forEach((btn) =>
+    btn.addEventListener("click", () => answer(btn.dataset.answer === "real"))
+  );
+  $("next-btn").addEventListener("click", advance);
+  $("again-btn").addEventListener("click", startRound);
+  $("home-btn").addEventListener("click", () => {
+    renderHome();
+    showScreen("home");
+  });
+}
+
+async function init() {
+  try {
+    state.store = await loadStore();
+  } catch (err) {
+    $("name-card"); // no-op guard
+    document.getElementById("app").innerHTML =
+      '<section class="screen"><div class="spacer"></div>' +
+      '<h1 style="text-align:center">Kunne ikke indlæse stednavne</h1>' +
+      '<p style="text-align:center;color:var(--muted)">Åbn appen via en webserver (ikke som lokal fil), ' +
+      "så data kan hentes.</p><div class=\"spacer\"></div></section>";
+    return;
+  }
+  wireEvents();
+  renderHome();
+  showScreen("home");
+}
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+  });
+}
+
+init();
+
+</script>
+</body>
+</html>

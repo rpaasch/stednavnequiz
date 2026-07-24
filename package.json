@@ -1,0 +1,10 @@
+{
+  "name": "stednavnequiz",
+  "version": "1.0.0",
+  "description": "PWA hvor man gætter om et dansk stednavn er ægte eller opdigtet.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

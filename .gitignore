@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Fuldt datasæt (hentes med tools/fetch_data.py)
+data/places_full.json
