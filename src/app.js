@@ -1,6 +1,7 @@
 // UI-lag: binder DOM til den rene spil-logik i quiz.js.
 import { PlaceStore, QuizEngine, ScoreState, isCorrect, DIFFICULTY_LABELS } from "./quiz.js";
 
+const APP_VERSION = "1.2"; // bumpes ved hver udgivelse — dobbeltfunktion: viser om cachen er frisk
 const ROUND_LENGTH = 10;
 const STORE_KEYS = { best: "sq_bestScore", streak: "sq_longestStreak", difficulty: "sq_difficulty" };
 const DIFFICULTY_HINTS = {
@@ -242,6 +243,7 @@ async function init() {
     return;
   }
   wireEvents();
+  $("version").textContent = "v" + APP_VERSION;
   renderHome();
   showScreen("home");
 }

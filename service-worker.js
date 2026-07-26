@@ -3,7 +3,7 @@
 //    online, så man aldrig sidder fast i en gammel cachet version. Falder tilbage
 //    til cache offline.
 //  - Data (.json) og ikoner: CACHE-FIRST — de er store/stabile og skal være hurtige.
-const CACHE = "stednavnequiz-v5";
+const CACHE = "stednavnequiz-v6";
 const ASSETS = [
   "./",
   "./index.html",

@@ -118,6 +118,8 @@ body {
 
 .hint { color: var(--muted); font-size: 0.85rem; margin: 0.5rem 0 0; min-height: 1.2em; }
 
+.version { text-align: center; color: var(--muted); font-size: 0.72rem; opacity: 0.7; margin: 0.5rem 0 0; }
+
 .stats { display: flex; gap: 1rem; }
 .stat {
   flex: 1;
@@ -262,6 +264,7 @@ body {
 
       <button class="btn btn-primary btn-lg" id="start-btn">Start runde</button>
       <button class="btn btn-text" id="about-btn">Om spillet</button>
+      <p class="version" id="version"></p>
     </section>
 
     <!-- Spil -->
@@ -602,6 +605,7 @@ class QuizEngine {
 
 // UI-lag: binder DOM til den rene spil-logik i quiz.js.
 
+const APP_VERSION = "1.2"; // bumpes ved hver udgivelse — dobbeltfunktion: viser om cachen er frisk
 const ROUND_LENGTH = 10;
 const STORE_KEYS = { best: "sq_bestScore", streak: "sq_longestStreak", difficulty: "sq_difficulty" };
 const DIFFICULTY_HINTS = {
@@ -843,6 +847,7 @@ async function init() {
     return;
   }
   wireEvents();
+  $("version").textContent = "v" + APP_VERSION;
   renderHome();
   showScreen("home");
 }
