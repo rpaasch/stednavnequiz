@@ -1,6 +1,9 @@
-// Offline-cache af app-skallen, så quizzen virker uden netværk når den er
-// installeret på hjemmeskærmen. Bump CACHE-navnet ved udgivelse af ny version.
-const CACHE = "stednavnequiz-v4";
+// Offline-cache af app-skallen. Strategi:
+//  - App-skal (HTML/JS/CSS/manifest): NETWORK-FIRST — altid frisk kode når man er
+//    online, så man aldrig sidder fast i en gammel cachet version. Falder tilbage
+//    til cache offline.
+//  - Data (.json) og ikoner: CACHE-FIRST — de er store/stabile og skal være hurtige.
+const CACHE = "stednavnequiz-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -29,20 +32,37 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function cachePut(request, response) {
+  const copy = response.clone();
+  caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
-  event.respondWith(
-    caches.match(request).then(
-      (hit) =>
-        hit ||
-        fetch(request)
-          .then((response) => {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
-            return response;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== location.origin) return;
+
+  const cacheFirst = url.pathname.endsWith(".json") || url.pathname.includes("/icons/");
+  if (cacheFirst) {
+    event.respondWith(
+      caches.match(request).then(
+        (hit) =>
+          hit ||
+          fetch(request).then((res) => {
+            cachePut(request, res);
+            return res;
           })
-          .catch(() => caches.match("./index.html"))
-    )
-  );
+      )
+    );
+  } else {
+    // Network-first for app-skallen.
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          cachePut(request, res);
+          return res;
+        })
+        .catch(() => caches.match(request).then((hit) => hit || caches.match("./index.html")))
+    );
+  }
 });
