@@ -211,6 +211,7 @@ body {
 .verdict { font-size: 1.3rem; font-weight: 800; }
 .verdict.correct { color: var(--real); }
 .verdict.wrong { color: var(--danger); }
+.map { display: block; margin: 0 auto; border-radius: 12px; background: var(--surface-2); }
 .reveal { margin: 0; color: var(--muted); white-space: pre-line; font-size: 0.98rem; }
 
 /* Result */
@@ -283,6 +284,7 @@ body {
 
         <div class="feedback" id="feedback" hidden>
           <div class="verdict" id="verdict"></div>
+          <canvas class="map" id="map" hidden></canvas>
           <p class="reveal" id="reveal"></p>
           <button class="btn btn-primary" id="next-btn">Næste</button>
         </div>
@@ -371,6 +373,9 @@ function normalizePlace(raw) {
     type: typeof raw.type === "string" && raw.type ? raw.type : "Ukendt",
     subtype: typeof raw.subtype === "string" ? raw.subtype : "",
     status,
+    kommune: typeof raw.kommune === "string" && raw.kommune ? raw.kommune : null,
+    lon: typeof raw.lon === "number" ? raw.lon : null,
+    lat: typeof raw.lat === "number" ? raw.lat : null,
     note: typeof raw.note === "string" ? raw.note : null,
   };
 }
@@ -439,10 +444,11 @@ class FakeNameGenerator {
     for (const name of singles) {
       const lower = name.toLowerCase();
       const led = leds.find((l) => lower.endsWith(l) && lower.length - l.length >= 2);
-      if (led) {
-        this.stems.push(name.slice(0, name.length - led.length));
-        this.leds.push(led);
-      }
+      if (!led) continue;
+      this.leds.push(led);
+      const stem = name.slice(0, name.length - led.length);
+      // Kun "rene" stammer: må ikke ende på to konsonanter (undgår Lomm+skov → Lommskov).
+      if (!/[bcdfghjklmnpqrstvwxz]{2}$/i.test(stem)) this.stems.push(stem);
     }
 
     // Markov-model som reserve.
@@ -473,14 +479,20 @@ class FakeNameGenerator {
     return this._normalize(this._guaranteedBlend(rng));
   }
 
-  // Stamme fra ét ægte navn + endelse fra et andet.
+  // Stamme fra ét ægte navn + endelse fra et andet, med søm-oprydning.
   _blend(rng) {
     if (this.stems.length < 2 || this.leds.length < 1) return null;
-    const stem = pick(this.stems, rng);
+    let stem = pick(this.stems, rng);
     let led = pick(this.leds, rng);
     if (!stem) return null;
-    // Undgå doblet bogstav i sømmen: "Silke" + "eng" -> "Silkeng".
-    if (stem[stem.length - 1].toLowerCase() === led[0].toLowerCase()) led = led.slice(1);
+    const isVowel = (c) => "aeiouyæøå".includes(c);
+    const sLast = stem[stem.length - 1].toLowerCase();
+    const lFirst = led[0].toLowerCase();
+    if (isVowel(sLast) && isVowel(lFirst) && stem.length > 2) {
+      stem = stem.slice(0, -1); // undgå vokal-hiatus: "Karle" + "ing" -> "Karling"
+    } else if (sLast === lFirst) {
+      led = led.slice(1); // undgå doblet konsonant: "Vester" + "rup" -> "Vesterup"
+    }
     return stem + led;
   }
 
@@ -524,7 +536,7 @@ class FakeNameGenerator {
 
 function realReveal(place) {
   const parts = ["Ægte sted"];
-  if (place.subtype) parts.push(place.subtype);
+  if (place.subtype) parts.push(place.subtype.replace(/([a-zæøå])([A-ZÆØÅ])/g, "$1 $2").toLowerCase());
   else if (place.type !== "Ukendt") parts.push(place.type.toLowerCase());
   let text = parts.join(" · ");
   const statusText = {
@@ -533,6 +545,7 @@ function realReveal(place) {
     uofficielt: " · uofficielt navn",
   };
   text += statusText[place.status] ?? "";
+  if (place.kommune) text += "\n" + place.kommune + " Kommune";
   if (place.note) text += "\n" + place.note;
   return text;
 }
@@ -583,12 +596,7 @@ class QuizEngine {
       return { displayName: place.name, isReal: true, place, reveal: realReveal(place) };
     }
     const fake = this.generator.generate(rng);
-    return {
-      displayName: fake,
-      isReal: false,
-      place: null,
-      reveal: "Opdigtet — sammensat af generatoren ud fra ægte danske stednavne.",
-    };
+    return { displayName: fake, isReal: false, place: null, reveal: "Findes ikke — opdigtet." };
   }
 }
 
@@ -677,11 +685,77 @@ function answer(answeredReal) {
   $("streak").textContent = `🔥 ${state.score.streak}`;
   $("answers").hidden = true;
   $("feedback").hidden = false;
+  drawMap(state.current.isReal ? state.current.place : null);
 }
 
 function advance() {
   if (state.score.answered >= ROUND_LENGTH) finishRound();
   else nextQuestion();
+}
+
+// ---- Danmarkskort ----
+// Alle stedernes koordinater tegnet svagt danner Danmarks omrids; det aktuelle
+// sted markeres ovenpå. Kræver koordinater i data — ellers skjules kortet stille.
+
+let mapCache = null;
+
+function buildMapCache() {
+  const pts = state.store.places.filter(
+    (p) => typeof p.lat === "number" && typeof p.lon === "number"
+  );
+  if (pts.length < 50) return { ok: false };
+  let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const p of pts) {
+    if (p.lon < minLon) minLon = p.lon;
+    if (p.lon > maxLon) maxLon = p.lon;
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+  }
+  const midLat = (minLat + maxLat) / 2;
+  const k = Math.cos((midLat * Math.PI) / 180); // længdegrader trykkes sammen mod nord
+  const pad = 10;
+  const W = 300;
+  const scale = (W - 2 * pad) / ((maxLon - minLon) * k);
+  const H = Math.round((maxLat - minLat) * scale + 2 * pad);
+  const project = (lon, lat) => [pad + (lon - minLon) * k * scale, pad + (maxLat - lat) * scale];
+  return { ok: true, pts, project, W, H };
+}
+
+function drawMap(place) {
+  const canvas = document.getElementById("map");
+  if (!mapCache) mapCache = buildMapCache();
+  if (!mapCache.ok || !place || typeof place.lat !== "number") {
+    canvas.hidden = true;
+    return;
+  }
+  const { pts, project, W, H } = mapCache;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  // Baggrund: alle steder som svage prikker.
+  ctx.fillStyle = "rgba(127, 140, 160, 0.4)";
+  for (const p of pts) {
+    const [x, y] = project(p.lon, p.lat);
+    ctx.fillRect(x, y, 1, 1);
+  }
+
+  // Markør på det aktuelle sted.
+  const [mx, my] = project(place.lon, place.lat);
+  ctx.beginPath();
+  ctx.arc(mx, my, 6, 0, Math.PI * 2);
+  ctx.fillStyle = "#1f6feb";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+
+  canvas.hidden = false;
 }
 
 // ---- Resultat ----

@@ -1,6 +1,6 @@
 // Offline-cache af app-skallen, så quizzen virker uden netværk når den er
 // installeret på hjemmeskærmen. Bump CACHE-navnet ved udgivelse af ny version.
-const CACHE = "stednavnequiz-v2";
+const CACHE = "stednavnequiz-v3";
 const ASSETS = [
   "./",
   "./index.html",

@@ -197,6 +197,7 @@ body {
 .verdict { font-size: 1.3rem; font-weight: 800; }
 .verdict.correct { color: var(--real); }
 .verdict.wrong { color: var(--danger); }
+.map { display: block; margin: 0 auto; border-radius: 12px; background: var(--surface-2); }
 .reveal { margin: 0; color: var(--muted); white-space: pre-line; font-size: 0.98rem; }
 
 /* Result */

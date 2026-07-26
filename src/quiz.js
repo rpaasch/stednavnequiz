@@ -39,6 +39,9 @@ function normalizePlace(raw) {
     type: typeof raw.type === "string" && raw.type ? raw.type : "Ukendt",
     subtype: typeof raw.subtype === "string" ? raw.subtype : "",
     status,
+    kommune: typeof raw.kommune === "string" && raw.kommune ? raw.kommune : null,
+    lon: typeof raw.lon === "number" ? raw.lon : null,
+    lat: typeof raw.lat === "number" ? raw.lat : null,
     note: typeof raw.note === "string" ? raw.note : null,
   };
 }
@@ -107,10 +110,11 @@ export class FakeNameGenerator {
     for (const name of singles) {
       const lower = name.toLowerCase();
       const led = leds.find((l) => lower.endsWith(l) && lower.length - l.length >= 2);
-      if (led) {
-        this.stems.push(name.slice(0, name.length - led.length));
-        this.leds.push(led);
-      }
+      if (!led) continue;
+      this.leds.push(led);
+      const stem = name.slice(0, name.length - led.length);
+      // Kun "rene" stammer: må ikke ende på to konsonanter (undgår Lomm+skov → Lommskov).
+      if (!/[bcdfghjklmnpqrstvwxz]{2}$/i.test(stem)) this.stems.push(stem);
     }
 
     // Markov-model som reserve.
@@ -141,14 +145,20 @@ export class FakeNameGenerator {
     return this._normalize(this._guaranteedBlend(rng));
   }
 
-  // Stamme fra ét ægte navn + endelse fra et andet.
+  // Stamme fra ét ægte navn + endelse fra et andet, med søm-oprydning.
   _blend(rng) {
     if (this.stems.length < 2 || this.leds.length < 1) return null;
-    const stem = pick(this.stems, rng);
+    let stem = pick(this.stems, rng);
     let led = pick(this.leds, rng);
     if (!stem) return null;
-    // Undgå doblet bogstav i sømmen: "Silke" + "eng" -> "Silkeng".
-    if (stem[stem.length - 1].toLowerCase() === led[0].toLowerCase()) led = led.slice(1);
+    const isVowel = (c) => "aeiouyæøå".includes(c);
+    const sLast = stem[stem.length - 1].toLowerCase();
+    const lFirst = led[0].toLowerCase();
+    if (isVowel(sLast) && isVowel(lFirst) && stem.length > 2) {
+      stem = stem.slice(0, -1); // undgå vokal-hiatus: "Karle" + "ing" -> "Karling"
+    } else if (sLast === lFirst) {
+      led = led.slice(1); // undgå doblet konsonant: "Vester" + "rup" -> "Vesterup"
+    }
     return stem + led;
   }
 
@@ -192,7 +202,7 @@ export class FakeNameGenerator {
 
 function realReveal(place) {
   const parts = ["Ægte sted"];
-  if (place.subtype) parts.push(place.subtype);
+  if (place.subtype) parts.push(place.subtype.replace(/([a-zæøå])([A-ZÆØÅ])/g, "$1 $2").toLowerCase());
   else if (place.type !== "Ukendt") parts.push(place.type.toLowerCase());
   let text = parts.join(" · ");
   const statusText = {
@@ -201,6 +211,7 @@ function realReveal(place) {
     uofficielt: " · uofficielt navn",
   };
   text += statusText[place.status] ?? "";
+  if (place.kommune) text += "\n" + place.kommune + " Kommune";
   if (place.note) text += "\n" + place.note;
   return text;
 }
@@ -251,11 +262,6 @@ export class QuizEngine {
       return { displayName: place.name, isReal: true, place, reveal: realReveal(place) };
     }
     const fake = this.generator.generate(rng);
-    return {
-      displayName: fake,
-      isReal: false,
-      place: null,
-      reveal: "Opdigtet — sammensat af generatoren ud fra ægte danske stednavne.",
-    };
+    return { displayName: fake, isReal: false, place: null, reveal: "Findes ikke — opdigtet." };
   }
 }

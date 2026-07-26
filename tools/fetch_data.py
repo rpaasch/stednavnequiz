@@ -62,12 +62,27 @@ def to_place(record: dict) -> dict | None:
     status = _first(record, ("navnestatus", "primærtnavnestatus", "status"))
     if status not in VALID_STATUS:
         status = "officielt"  # rimeligt default hvis feltet mangler/afviger
-    return {
+    place = {
         "name": name,
         "type": _first(record, ("hovedtype",)) or "Ukendt",
         "subtype": _first(record, ("undertype",)) or "",
         "status": status,
     }
+    sted = record.get("sted") if isinstance(record.get("sted"), dict) else record
+    # Kommune (til afsløringen) — tag den første.
+    kommuner = sted.get("kommuner") if isinstance(sted, dict) else None
+    if isinstance(kommuner, list) and kommuner and isinstance(kommuner[0], dict):
+        navn = kommuner[0].get("navn")
+        if isinstance(navn, str) and navn.strip():
+            place["kommune"] = navn.strip()
+    # Koordinater (til danmarkskortet): visueltcenter = [lon, lat].
+    center = sted.get("visueltcenter") if isinstance(sted, dict) else None
+    if isinstance(center, list) and len(center) == 2:
+        lon, lat = center
+        if isinstance(lon, (int, float)) and isinstance(lat, (int, float)):
+            place["lon"] = round(float(lon), 4)
+            place["lat"] = round(float(lat), 4)
+    return place
 
 
 def fetch_page(base_url: str, path: str, params: dict, retries: int = 4) -> list[dict]:

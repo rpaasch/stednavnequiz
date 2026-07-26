@@ -84,11 +84,77 @@ function answer(answeredReal) {
   $("streak").textContent = `🔥 ${state.score.streak}`;
   $("answers").hidden = true;
   $("feedback").hidden = false;
+  drawMap(state.current.isReal ? state.current.place : null);
 }
 
 function advance() {
   if (state.score.answered >= ROUND_LENGTH) finishRound();
   else nextQuestion();
+}
+
+// ---- Danmarkskort ----
+// Alle stedernes koordinater tegnet svagt danner Danmarks omrids; det aktuelle
+// sted markeres ovenpå. Kræver koordinater i data — ellers skjules kortet stille.
+
+let mapCache = null;
+
+function buildMapCache() {
+  const pts = state.store.places.filter(
+    (p) => typeof p.lat === "number" && typeof p.lon === "number"
+  );
+  if (pts.length < 50) return { ok: false };
+  let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const p of pts) {
+    if (p.lon < minLon) minLon = p.lon;
+    if (p.lon > maxLon) maxLon = p.lon;
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+  }
+  const midLat = (minLat + maxLat) / 2;
+  const k = Math.cos((midLat * Math.PI) / 180); // længdegrader trykkes sammen mod nord
+  const pad = 10;
+  const W = 300;
+  const scale = (W - 2 * pad) / ((maxLon - minLon) * k);
+  const H = Math.round((maxLat - minLat) * scale + 2 * pad);
+  const project = (lon, lat) => [pad + (lon - minLon) * k * scale, pad + (maxLat - lat) * scale];
+  return { ok: true, pts, project, W, H };
+}
+
+function drawMap(place) {
+  const canvas = document.getElementById("map");
+  if (!mapCache) mapCache = buildMapCache();
+  if (!mapCache.ok || !place || typeof place.lat !== "number") {
+    canvas.hidden = true;
+    return;
+  }
+  const { pts, project, W, H } = mapCache;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  // Baggrund: alle steder som svage prikker.
+  ctx.fillStyle = "rgba(127, 140, 160, 0.4)";
+  for (const p of pts) {
+    const [x, y] = project(p.lon, p.lat);
+    ctx.fillRect(x, y, 1, 1);
+  }
+
+  // Markør på det aktuelle sted.
+  const [mx, my] = project(place.lon, place.lat);
+  ctx.beginPath();
+  ctx.arc(mx, my, 6, 0, Math.PI * 2);
+  ctx.fillStyle = "#1f6feb";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+
+  canvas.hidden = false;
 }
 
 // ---- Resultat ----
