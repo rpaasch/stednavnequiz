@@ -205,8 +205,8 @@ function realReveal(place) {
   if (place.subtype) parts.push(place.subtype.replace(/([a-zæøå])([A-ZÆØÅ])/g, "$1 $2").toLowerCase());
   else if (place.type !== "Ukendt") parts.push(place.type.toLowerCase());
   let text = parts.join(" · ");
+  // Autoriseret er langt de flestes status — vis kun de mere sjældne/interessante.
   const statusText = {
-    suAutoriseret: " · autoriseret af Stednavneudvalget",
     officielt: " · officielt navn",
     uofficielt: " · uofficielt navn",
   };
