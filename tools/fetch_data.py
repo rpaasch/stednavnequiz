@@ -14,24 +14,24 @@ opdateret siden september 2025 (statiske data). Hent derfor bunken ned i god tid
 og bag den ind i appen — så er der hverken nøgler, netværk eller lukkedato at
 forholde sig til.
 
-Scriptet bruger kun Python-standardbiblioteket (ingen pip-install nødvendig).
-Det streamer NDJSON linje for linje, så hele ~140k-bunken kan hentes uden at
-fylde hukommelsen. Feltnavne mappes defensivt (flere mulige nøgler prøves),
-fordi DAWA-schemaet kan variere lidt mellem endpoints — justér MAP-nøglerne
-nedenfor hvis din DAWA-udgave bruger andre navne.
+Teknik: /stednavne2 understøtter IKKE ndjson (giver 400). Vi bruger derfor
+format=json og henter siderne via paginering (side/per_side), indtil en side er
+kortere end per_side. Kun Python-standardbibliotek — ingen pip-install nødvendig.
+Feltnavne mappes defensivt (flere mulige nøgler + evt. indlejret "sted"-objekt),
+så justér MAP-nøglerne i to_place() hvis din DAWA-udgave bruger andre navne.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 DEFAULT_BASE = "https://api.dataforsyningen.dk"
-# Navn-centreret endpoint: ét objekt pr. stednavn med tilhørende navnestatus.
-DEFAULT_PATH = "/stednavne2"
+DEFAULT_PATH = "/stednavne2"  # navn-centreret: ét objekt pr. stednavn med navnestatus
 ATTRIBUTION = (
     "Frie geografiske data — Klimadatastyrelsen (DAWA / Danske Stednavne). "
     "Kreditering påkrævet, ellers fri brug."
@@ -40,11 +40,7 @@ VALID_STATUS = {"suAutoriseret", "officielt", "uofficielt"}
 
 
 def _first(record: dict, keys: tuple[str, ...]) -> str | None:
-    """Returnér den første ikke-tomme værdi blandt flere mulige nøgler.
-
-    Understøtter både flade felter ("hovedtype") og et indlejret "sted"-objekt
-    ({"sted": {"hovedtype": ...}}), så scriptet virker på tværs af DAWA-varianter.
-    """
+    """Første ikke-tomme værdi blandt flere mulige nøgler (også i indlejret "sted")."""
     for key in keys:
         val = record.get(key)
         if isinstance(val, str) and val.strip():
@@ -66,23 +62,37 @@ def to_place(record: dict) -> dict | None:
     status = _first(record, ("navnestatus", "primærtnavnestatus", "status"))
     if status not in VALID_STATUS:
         status = "officielt"  # rimeligt default hvis feltet mangler/afviger
-    place = {
+    return {
         "name": name,
         "type": _first(record, ("hovedtype",)) or "Ukendt",
         "subtype": _first(record, ("undertype",)) or "",
         "status": status,
     }
-    return place
 
 
-def stream_ndjson(url: str):
-    """Yield hver JSON-linje fra et DAWA NDJSON-svar (streamet)."""
-    req = urllib.request.Request(url, headers={"Accept": "application/x-ndjson"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        for raw in resp:
-            line = raw.decode("utf-8").strip()
-            if line:
-                yield json.loads(line)
+def fetch_page(base_url: str, path: str, params: dict, retries: int = 4) -> list[dict]:
+    """Hent én side som JSON-array. Retry med backoff ved midlertidige netværksfejl."""
+    url = f"{base_url}{path}?{urllib.parse.urlencode(params)}"
+    delay = 2.0
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "replace")[:300] if exc.fp else ""
+            # 4xx er permanente (fx forkert parameter) — vis og stop.
+            raise SystemExit(
+                f"DAWA svarede HTTP {exc.code} på:\n  {url}\n  {body}\n"
+                "Tjek endpoint/parametre (fx --hovedtype/--undertype)."
+            )
+        except urllib.error.URLError as exc:
+            if attempt == retries - 1:
+                raise SystemExit(f"NETVÆRKSFEJL mod {base_url}: {exc}")
+            print(f"  netværksfejl, prøver igen om {delay:.0f}s …", file=sys.stderr)
+            time.sleep(delay)
+            delay *= 2
+    return []
 
 
 def main() -> int:
@@ -90,34 +100,44 @@ def main() -> int:
     parser.add_argument("--out", default="data/places_full.json", help="output-fil")
     parser.add_argument("--base-url", default=DEFAULT_BASE, help="DAWA base-URL")
     parser.add_argument("--path", default=DEFAULT_PATH, help="endpoint-sti (fx /stednavne2 eller /steder)")
-    parser.add_argument("--limit", type=int, default=0, help="stop efter N poster (0 = alle) — nyttigt til test")
+    parser.add_argument("--per-side", type=int, default=1000, help="poster pr. side")
+    parser.add_argument("--limit", type=int, default=0, help="stop efter ca. N unikke navne (0 = alle)")
+    parser.add_argument("--hovedtype", default=None, help="valgfrit filter, fx Bebyggelse")
+    parser.add_argument("--undertype", default=None, help="valgfrit filter, fx by")
     args = parser.parse_args()
 
-    query = urllib.parse.urlencode({"format": "ndjson"})
-    url = f"{args.base_url}{args.path}?{query}"
-    print(f"Henter fra {url} …", file=sys.stderr)
+    base_params = {"format": "json", "per_side": args.per_side}
+    if args.hovedtype:
+        base_params["hovedtype"] = args.hovedtype
+    if args.undertype:
+        base_params["undertype"] = args.undertype
+
+    print(f"Henter fra {args.base_url}{args.path} (per_side={args.per_side}) …", file=sys.stderr)
 
     places: list[dict] = []
     seen: set[str] = set()
     skipped = 0
-    try:
-        for record in stream_ndjson(url):
+    side = 1
+    while True:
+        page = fetch_page(args.base_url, args.path, {**base_params, "side": side})
+        if not page:
+            break
+        for record in page:
             place = to_place(record)
             if place is None:
                 skipped += 1
                 continue
             key = place["name"].casefold()
             if key in seen:
-                continue  # samme navn kan optræde mange steder — vi vil have unikke navne
+                continue  # samme navn optræder mange steder — vi vil have unikke navne
             seen.add(key)
             places.append(place)
-            if args.limit and len(places) >= args.limit:
-                break
-            if len(places) % 10000 == 0:
-                print(f"  … {len(places)} unikke navne", file=sys.stderr)
-    except urllib.error.URLError as exc:
-        print(f"NETVÆRKSFEJL: {exc}. Kør scriptet et sted med adgang til {args.base_url}.", file=sys.stderr)
-        return 1
+        print(f"  side {side}: i alt {len(places)} unikke navne", file=sys.stderr)
+        if args.limit and len(places) >= args.limit:
+            break
+        if len(page) < args.per_side:
+            break  # sidste side
+        side += 1
 
     output = {"attribution": ATTRIBUTION, "places": places}
     with open(args.out, "w", encoding="utf-8") as fh:
