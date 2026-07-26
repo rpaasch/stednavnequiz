@@ -48,9 +48,11 @@ test("output er plausibelt", () => {
   const rng = mulberry32(7);
   for (let i = 0; i < 300; i++) {
     const fake = gen.generate(rng);
-    assert.ok(fake.length >= 3 && fake.length <= 20, `længde: ${fake}`);
+    assert.ok(fake.length >= 4 && fake.length <= 15, `længde: ${fake}`);
     assert.ok(fake[0] === fake[0].toUpperCase(), `versal start: ${fake}`);
     assert.ok(/[aeiouyæøå]/i.test(fake), `mangler vokal: ${fake}`);
+    assert.ok(!/[ \-]/.test(fake), `skal være ét ord: ${fake}`);
+    assert.ok(!/[bcdfghjklmnpqrstvwxz]{4,}/i.test(fake), `4+ konsonanter: ${fake}`);
   }
 });
 

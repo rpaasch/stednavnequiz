@@ -70,25 +70,53 @@ export class PlaceStore {
   }
 }
 
+// Danske stednavne-endelser (led). Bruges til at splitte ægte navne i stamme +
+// endelse, så et falsk navn altid ender "dansk". Længst først ved match.
+const LEDS = [
+  "strup", "drup", "trup", "bjerg", "borg", "gård", "holm", "næs", "lund",
+  "toft", "have", "skov", "sted", "inge", "ager", "mose", "mark", "kær",
+  "høj", "dal", "bæk", "vad", "felt", "balle", "løse", "slev", "lev",
+  "rup", "by", "um", "ing", "enge", "sø",
+];
+
+// Et falsk navn må ikke ligne "vrøvl": ingen 4+ konsonanter i træk.
+const CONSONANT_RUN = /[bcdfghjklmnpqrstvwxz]{4,}/i;
+const NOT_ONE_WORD = /[ \-]/;
+
 /**
  * Genererer overbevisende *falske* danske stednavne.
  *
- * To strategier, som `mixed` veksler mellem:
- *  - markov: karakter-n-gram trænet på ægte navne, sampler et nyt navn tegn for tegn.
- *  - blend:  forled fra ét ægte navn + efterled fra et andet (fx "Randers"+"Silkeborg" → "Ranborg").
+ * Primær strategi (blend): tag STAMMEN fra ét ægte navn + en rigtig dansk
+ * ENDELSE (led) fra et andet, fx "Bry" + "ager" = "Bryager". Fordi endelsen
+ * altid er et ægte led, ender resultatet aldrig i vrøvl.
+ * Reserve (markov): karakter-n-gram, kun brugt når blend ikke kan levere.
  *
- * Et kollisionsfilter sikrer at et genereret navn ALDRIG er et ægte navn.
+ * Et kollisionsfilter + plausibilitetsfilter sikrer at et genereret navn
+ * ALDRIG er et ægte navn og aldrig ligner tydeligt vrøvl.
  */
 export class FakeNameGenerator {
   constructor(realNames, order = 3) {
     this.order = Math.max(1, order);
     this.realLookup = new Set(realNames.map((n) => n.toLowerCase()));
-    // Blend bruger kun ét-ords-navne, så sammensmeltninger ikke bliver rodede.
-    this.blendSources = realNames.filter((n) => !n.includes(" ") && n.length >= 4);
+    const singles = realNames.filter((n) => !NOT_ONE_WORD.test(n) && n.length >= 4);
 
+    // Split hvert ægte navn i stamme + kendt endelse.
+    const leds = [...LEDS].sort((a, b) => b.length - a.length);
+    this.stems = [];
+    this.leds = [];
+    for (const name of singles) {
+      const lower = name.toLowerCase();
+      const led = leds.find((l) => lower.endsWith(l) && lower.length - l.length >= 2);
+      if (led) {
+        this.stems.push(name.slice(0, name.length - led.length));
+        this.leds.push(led);
+      }
+    }
+
+    // Markov-model som reserve.
     this.model = new Map();
     const pad = START.repeat(this.order);
-    for (const name of realNames) {
+    for (const name of singles) {
       const padded = pad + name + END;
       for (let i = this.order; i < padded.length; i++) {
         const ctx = padded.slice(i - this.order, i);
@@ -103,18 +131,31 @@ export class FakeNameGenerator {
   }
 
   generate(rng = Math.random, strategy = "mixed") {
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const chosen = strategy === "mixed" ? (rng() < 0.5 ? "markov" : "blend") : strategy;
-      const candidate = chosen === "blend" ? this._blend(rng) : this._markov(rng);
+    for (let attempt = 0; attempt < 60; attempt++) {
+      let candidate;
+      if (strategy === "markov") candidate = this._markov(rng);
+      else if (strategy === "blend") candidate = this._blend(rng);
+      else candidate = rng() < 0.82 ? this._blend(rng) : this._markov(rng);
       if (candidate && this._isPlausible(candidate)) return this._normalize(candidate);
     }
     return this._normalize(this._guaranteedBlend(rng));
   }
 
+  // Stamme fra ét ægte navn + endelse fra et andet.
+  _blend(rng) {
+    if (this.stems.length < 2 || this.leds.length < 1) return null;
+    const stem = pick(this.stems, rng);
+    let led = pick(this.leds, rng);
+    if (!stem) return null;
+    // Undgå doblet bogstav i sømmen: "Silke" + "eng" -> "Silkeng".
+    if (stem[stem.length - 1].toLowerCase() === led[0].toLowerCase()) led = led.slice(1);
+    return stem + led;
+  }
+
   _markov(rng) {
     let ctx = START.repeat(this.order);
     let out = "";
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 20; i++) {
       const choices = this.model.get(ctx);
       if (!choices || choices.length === 0) break;
       const next = pick(choices, rng);
@@ -125,33 +166,22 @@ export class FakeNameGenerator {
     return out || null;
   }
 
-  _blend(rng) {
-    if (this.blendSources.length < 2) return null;
-    const a = pick(this.blendSources, rng);
-    const b = pick(this.blendSources, rng);
-    if (a === b) return null;
-    const cutA = Math.max(2, Math.floor(a.length / 2));
-    const cutB = Math.min(b.length - 1, Math.max(1, Math.floor(b.length / 2)));
-    return a.slice(0, cutA) + b.slice(cutB);
-  }
-
   _guaranteedBlend(rng) {
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       const candidate = this._blend(rng);
       if (candidate && this._isPlausible(candidate)) return candidate;
     }
-    const stems = this.blendSources.length ? this.blendSources : ["Nør", "Sønder", "Bjerg"];
-    const leds = ["rup", "lev", "toft", "bjerg", "mose", "gård", "holm", "næs", "kær", "mark", "by"];
-    const stem = pick(stems, rng);
-    const head = stem.slice(0, Math.max(2, Math.floor(stem.length / 2)));
-    const simple = head + pick(leds, rng);
+    const stems = this.stems.length ? this.stems : ["Nør", "Bjerg", "Søndre"];
+    const simple = pick(stems, rng) + pick(["rup", "lev", "by", "toft", "bjerg", "gård"], rng);
     // Sidste værn: aldrig aflevér noget der faktisk er et ægte navn.
     return this.realLookup.has(simple.toLowerCase()) ? "Ny" + simple : simple;
   }
 
   _isPlausible(candidate) {
-    if (candidate.length < 3 || candidate.length > 20) return false;
+    if (NOT_ONE_WORD.test(candidate)) return false;           // kun ét ord
+    if (candidate.length < 4 || candidate.length > 15) return false;
     if (!VOWELS.test(candidate)) return false;
+    if (CONSONANT_RUN.test(candidate)) return false;          // ingen 4+ konsonanter
     return !this.realLookup.has(candidate.toLowerCase());
   }
 
